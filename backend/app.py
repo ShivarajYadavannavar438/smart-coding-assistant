@@ -280,17 +280,19 @@ def patch_python_code(code: str) -> str:
 
 
 def filter_output(raw: str) -> str:
-    """Remove lines that are input prompts mixed into stdout"""
+    """Remove input() prompt text from output lines"""
     lines = raw.strip().splitlines()
     result = []
     for line in lines:
-        # If line ends with ': ' followed by actual output, extract just the output part
-        # e.g. "Enter a number: Not a palindrome" -> "Not a palindrome"
-        m = re.match(r'^[^:]{0,50}:\s*(.+)$', line.strip())
-        if m and re.search(r'(enter|input|provide|type|give|number|value|string)', line, re.IGNORECASE):
-            result.append(m.group(1).strip())
+        # Extract text after last colon if line contains a prompt keyword
+        if re.search(r'(enter|input|provide|type|give|number|value|string|name|age|choice)\s*[^:]*:\s*\S', line, re.IGNORECASE):
+            after = line.rsplit(':', 1)[-1].strip()
+            if after:
+                result.append(after)
         else:
-            result.append(line.strip())
+            stripped = line.strip()
+            if stripped:
+                result.append(stripped)
     return '\n'.join(result).strip()
 
 
@@ -391,7 +393,10 @@ def generate_test_cases(language: str, code: str) -> list:
             continue
 
     if not parsed:
-        return [{"input": "", "expected": "__RUN__", "label": "Default", "mode": "stdin"}]
+        if language in ("Python", "JavaScript"):
+            out = run_single(language, code, "")
+            return [{"input": "", "expected": out, "label": "Default run", "mode": "hardcoded"}]
+        return [{"input": "", "expected": "__RUN__", "label": "Default run", "mode": "hardcoded"}]
 
     mode  = parsed.get("mode", "stdin")
     cases = parsed.get("cases", [])
