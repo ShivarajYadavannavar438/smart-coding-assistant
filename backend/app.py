@@ -236,21 +236,43 @@ def extract_corrected_code(analysis: str) -> str:
 
 
 def strip_input_prompts(code: str) -> str:
-    """Replace input('prompt') with input() so prompts don't pollute stdout"""
-    return re.sub(r'input\s*\([^)]*\)', 'input()', code)
+    """Replace input('prompt') / input("prompt") with input() so prompts don't appear in stdout"""
+    return re.sub(r'input\s*\([^)]+\)', 'input()', code)
+
+
+def patch_python_code(code: str) -> str:
+    """Strip input() prompts so they don't pollute stdout"""
+    # Replace input("any prompt") or input('any prompt') with input()
+    code = re.sub(r'input\s*\(\s*([\'"]).*?\1\s*\)', 'input()', code, flags=re.DOTALL)
+    return code
+
+
+def filter_output(raw: str) -> str:
+    """Remove lines that are input prompts mixed into stdout"""
+    lines = raw.strip().splitlines()
+    result = []
+    for line in lines:
+        # If line ends with ': ' followed by actual output, extract just the output part
+        # e.g. "Enter a number: Not a palindrome" -> "Not a palindrome"
+        m = re.match(r'^[^:]{0,50}:\s*(.+)$', line.strip())
+        if m and re.search(r'(enter|input|provide|type|give|number|value|string)', line, re.IGNORECASE):
+            result.append(m.group(1).strip())
+        else:
+            result.append(line.strip())
+    return '\n'.join(result).strip()
 
 
 def run_single(language: str, code: str, stdin: str) -> str:
-    """Run code once and return stdout output"""
+    """Run code once and return clean stdout output"""
     fname = None
     try:
         if language == "Python":
-            clean_code = strip_input_prompts(code)
+            clean_code = patch_python_code(code)
             with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
                 f.write(clean_code); fname = f.name
             python_cmd = "python3" if shutil.which("python3") else ("python" if shutil.which("python") else "py")
             proc = subprocess.run([python_cmd, fname], input=stdin, capture_output=True, text=True, timeout=5)
-            return proc.stdout.strip()
+            return filter_output(proc.stdout)
         elif language == "JavaScript":
             with tempfile.NamedTemporaryFile(mode="w", suffix=".js", delete=False, encoding="utf-8") as f:
                 f.write(code); fname = f.name
@@ -373,13 +395,14 @@ def run_code(language: str, code: str, tests: list) -> list:
         for test in tests:
             fname = None
             try:
-                clean_code = strip_input_prompts(code)
+                clean_code = patch_python_code(code)
                 with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
                     f.write(clean_code); fname = f.name
-                proc = subprocess.run([python_cmd, fname], input=test.get("input",""),
+                stdin_val = "" if test.get("mode") == "hardcoded" else test.get("input","")
+                proc = subprocess.run([python_cmd, fname], input=stdin_val,
                     capture_output=True, text=True, timeout=5)
-                actual   = proc.stdout.strip()
-                expected = str(test.get("expected","")).strip()
+                actual   = filter_output(proc.stdout)
+                expected = filter_output(str(test.get("expected","")))
                 results.append({"input": test.get("input",""), "expected": expected,
                     "actual": actual or proc.stderr.strip()[:200],
                     "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
