@@ -23,7 +23,7 @@ client = OpenAI(
 
 def groq_call(messages, temperature=0.3, max_tokens=800):
     """Call Groq API with automatic retry on rate limit"""
-    models = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "gemma2-9b-it"]
+    models = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
     for attempt in range(4):
         try:
             model = models[min(attempt, len(models)-1)]
