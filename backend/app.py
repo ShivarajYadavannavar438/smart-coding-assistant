@@ -260,25 +260,30 @@ def run_single(language: str, code: str, stdin: str) -> str:
 
 def generate_test_cases(language: str, code: str) -> list:
     """Generate test cases by running the corrected code to get real expected output"""
-    # Step 1: Ask LLM only for inputs (not expected output)
     code_snippet = code[:800]
-    prompt = f"""This {language} code needs test inputs.
+    prompt = f"""Analyze this {language} code and generate 3 DIVERSE and DIFFERENT stdin test inputs.
 
 Code:
 {code_snippet}
 
-Generate 3 stdin inputs to test this code.
-If the code needs no stdin input, use empty string.
-Reply with ONLY a JSON array of strings:
-["","",""]"""
+Rules:
+- Each input must be DIFFERENT from the others
+- Cover different cases: normal value, edge case (0, empty, negative), large/boundary value
+- If code takes a number, use 3 different numbers (e.g. 5, 0, -3)
+- If code takes a string, use 3 different strings
+- If code needs no stdin, use empty string for all
+- Do NOT repeat the same input
+
+Reply with ONLY a JSON array of exactly 3 different strings. No markdown. Example:
+["5", "0", "-3"]"""
 
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
-            {"role": "system", "content": "Reply with only a valid JSON array of strings. No markdown."},
+            {"role": "system", "content": "Reply with only a valid JSON array of exactly 3 different strings. No markdown. No explanation."},
             {"role": "user", "content": prompt}
         ],
-        temperature=0.0,
+        temperature=0.7,
         max_tokens=200,
     )
     raw = response.choices[0].message.content.strip()
