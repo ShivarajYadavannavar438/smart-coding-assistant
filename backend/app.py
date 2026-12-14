@@ -23,7 +23,7 @@ client = OpenAI(
 
 def groq_call(messages, temperature=0.3, max_tokens=800):
     """Call Groq API with automatic retry on rate limit"""
-    models = ["llama-3.1-8b-instant", "llama3-8b-8192", "gemma2-9b-it"]
+    models = ["llama3-8b-8192", "llama3-70b-8192", "mixtral-8x7b-32768"]
     for attempt in range(4):
         try:
             model = models[min(attempt, len(models)-1)]
@@ -38,6 +38,12 @@ def groq_call(messages, temperature=0.3, max_tokens=800):
                 time.sleep(8 * (attempt + 1))
             else:
                 raise
+        except Exception as e:
+            if "404" in str(e) or "does not exist" in str(e):
+                # Try next model
+                if attempt < len(models) - 1:
+                    continue
+            raise
 
 
 SUPPORTED_LANGUAGES = {"Python", "C", "C++", "Java", "JavaScript"}
