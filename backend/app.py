@@ -23,17 +23,19 @@ client = OpenAI(
 
 def groq_call(messages, temperature=0.3, max_tokens=800):
     """Call Groq API with automatic retry on rate limit"""
-    for attempt in range(3):
+    models = ["llama-3.1-8b-instant", "llama3-8b-8192", "gemma2-9b-it"]
+    for attempt in range(4):
         try:
+            model = models[min(attempt, len(models)-1)]
             return client.chat.completions.create(
-                model="openai/gpt-oss-120b",
+                model=model,
                 messages=messages,
                 temperature=temperature,
                 max_tokens=max_tokens,
             )
         except RateLimitError:
-            if attempt < 2:
-                time.sleep(10 * (attempt + 1))
+            if attempt < 3:
+                time.sleep(8 * (attempt + 1))
             else:
                 raise
 
