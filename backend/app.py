@@ -230,9 +230,12 @@ def analyze():
 # ── AI Fix Verification Engine ────────────────────────────────
 
 def extract_corrected_code(analysis: str) -> str:
-    """Extract first code block from AI markdown response"""
+    """Extract the largest/most complete code block from AI markdown response"""
     matches = re.findall(r"```(?:[a-zA-Z+#]*)\n([\s\S]*?)```", analysis)
-    return matches[0].strip() if matches else ""
+    if not matches:
+        return ""
+    # Prefer the longest block (most likely the full corrected code)
+    return max(matches, key=len).strip()
 
 
 def strip_input_prompts(code: str) -> str:
@@ -444,7 +447,7 @@ def run_code(language: str, code: str, tests: list) -> list:
         try:
             with tempfile.NamedTemporaryFile(mode="w", suffix=src_suffix, delete=False, encoding="utf-8") as f:
                 f.write(code); src_file = f.name
-            exe_file = src_file.replace(src_suffix, ".exe")
+            exe_file = src_file.replace(src_suffix, "")
             cp = subprocess.run([compiler, src_file, "-o", exe_file], capture_output=True, text=True, timeout=10)
             if cp.returncode != 0:
                 err = cp.stderr.strip()[:300]
