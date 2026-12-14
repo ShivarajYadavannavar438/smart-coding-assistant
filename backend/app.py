@@ -236,19 +236,21 @@ def extract_corrected_code(analysis: str) -> str:
 
 
 def run_single(language: str, code: str, stdin: str) -> str:
-    """Run code once and return stdout output"""
+    """Run code once and return stdout output, stripping input() prompts"""
     fname = None
     try:
         if language == "Python":
+            # Strip input() prompts from output by redirecting cleanly
             with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
                 f.write(code); fname = f.name
-            proc = subprocess.run(["py", "-3.13", fname], input=stdin, capture_output=True, text=True, timeout=5)
-            return proc.stdout.strip()
+            python_cmd = "python3" if shutil.which("python3") else ("python" if shutil.which("python") else "py")
+            proc = subprocess.run([python_cmd, fname], input=stdin, capture_output=True, text=True, timeout=5)
+            return _clean_output(proc.stdout)
         elif language == "JavaScript":
             with tempfile.NamedTemporaryFile(mode="w", suffix=".js", delete=False, encoding="utf-8") as f:
                 f.write(code); fname = f.name
             proc = subprocess.run(["node", fname], input=stdin, capture_output=True, text=True, timeout=5)
-            return proc.stdout.strip()
+            return _clean_output(proc.stdout)
     except:
         return ""
     finally:
@@ -256,6 +258,15 @@ def run_single(language: str, code: str, stdin: str) -> str:
             try: os.unlink(fname)
             except: pass
     return ""
+
+
+def _clean_output(raw: str) -> str:
+    """Remove input() prompt text — keep only the last meaningful output line(s)"""
+    lines = raw.strip().splitlines()
+    # Filter out lines that look like input prompts (end with : or contain 'enter'/'input')
+    result = [l for l in lines if not re.search(r'(enter|input|provide|type|give).{0,30}:', l, re.IGNORECASE)
+              and not re.match(r'^[A-Za-z ]{0,40}:\s*$', l)]
+    return "\n".join(result).strip() if result else "\n".join(lines).strip()
 
 
 def generate_test_cases(language: str, code: str) -> list:
@@ -350,17 +361,19 @@ def run_code(language: str, code: str, tests: list) -> list:
         return a == e
 
     if language == "Python":
+        python_cmd = "python3" if shutil.which("python3") else ("python" if shutil.which("python") else "py")
         for test in tests:
             fname = None
             try:
                 with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
                     f.write(code); fname = f.name
-                proc = subprocess.run(["py", "-3.13", fname], input=test.get("input",""),
+                proc = subprocess.run([python_cmd, fname], input=test.get("input",""),
                     capture_output=True, text=True, timeout=5)
-                actual   = proc.stdout.strip()
-                expected = str(test.get("expected","")).strip()
+                actual   = _clean_output(proc.stdout)
+                expected = _clean_output(str(test.get("expected","")))
                 results.append({"input": test.get("input",""), "expected": expected,
-                    "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected)})
+                    "actual": actual or _clean_output(proc.stderr.strip()[:200]),
+                    "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
             except subprocess.TimeoutExpired:
                 results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False})
             except Exception as e:
@@ -378,16 +391,16 @@ def run_code(language: str, code: str, tests: list) -> list:
                     f.write(code); fname = f.name
                 proc = subprocess.run(["node", fname], input=test.get("input",""),
                     capture_output=True, text=True, timeout=5)
-                actual   = proc.stdout.strip()
-                expected = str(test.get("expected","")).strip()
+                actual   = _clean_output(proc.stdout)
+                expected = _clean_output(str(test.get("expected","")))
                 results.append({"input": test.get("input",""), "expected": expected,
-                    "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected)})
+                    "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
             except FileNotFoundError:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Node.js not installed. Install from nodejs.org", "passed": False})
+                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Node.js not installed.", "passed": False, "mode": test.get("mode","stdin")})
             except subprocess.TimeoutExpired:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False})
+                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
             except Exception as e:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False})
+                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
             finally:
                 if fname:
                     try: os.unlink(fname)
@@ -414,15 +427,15 @@ def run_code(language: str, code: str, tests: list) -> list:
                         # If expected is __RUN__, use actual as expected (first run sets baseline)
                         expected = actual if test.get("expected") == "__RUN__" else str(test.get("expected","")).strip()
                         results.append({"input": test.get("input",""), "expected": expected,
-                            "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected)})
+                            "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
                     except subprocess.TimeoutExpired:
-                        results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False})
+                        results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
         except FileNotFoundError:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": f"{compiler} not found. Install GCC/MinGW.", "passed": False})
+                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": f"{compiler} not found. Install GCC/MinGW.", "passed": False, "mode": test.get("mode","stdin")})
         except Exception as e:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False})
+                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
         finally:
             for f in [src_file, exe_file]:
                 if f:
@@ -450,15 +463,15 @@ def run_code(language: str, code: str, tests: list) -> list:
                         actual   = proc.stdout.strip()
                         expected = actual if test.get("expected") == "__RUN__" else str(test.get("expected","")).strip()
                         results.append({"input": test.get("input",""), "expected": expected,
-                            "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected)})
+                            "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
                     except subprocess.TimeoutExpired:
-                        results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False})
+                        results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
         except FileNotFoundError:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Java not found. Install JDK from java.com", "passed": False})
+                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Java not found. Install JDK from java.com", "passed": False, "mode": test.get("mode","stdin")})
         except Exception as e:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False})
+                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
         finally:
             try: shutil.rmtree(tmp_dir)
             except: pass
