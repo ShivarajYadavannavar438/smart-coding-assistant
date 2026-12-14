@@ -1,0 +1,4 @@
+backend/.env
+backend/users.json
+__pycache__/
+*.pyc

@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Coding Assistant</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" id="hljs-theme"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117; --surface: #1a1f2e; --border: #2d3748;
+      --text: #e2e8f0; --muted: #718096; --accent: #667eea; --accent2: #764ba2;
+      --code-bg: #0d1117; --error-bg: #742a2a; --error-border: #fc8181;
+      --error-text: #fed7d7; --success-bg: #22543d; --success-text: #9ae6b4;
+      --tag-bg: #2d3748; --warn-bg: #744210; --warn-border: #f6ad55; --warn-text: #fefcbf;
+    }
+    [data-theme="light"] {
+      --bg: #f0f4f8; --surface: #ffffff; --border: #cbd5e0;
+      --text: #1a202c; --muted: #718096; --accent: #5a67d8; --accent2: #6b46c1;
+      --code-bg: #f7fafc; --error-bg: #fff5f5; --error-border: #fc8181;
+      --error-text: #c53030; --success-bg: #f0fff4; --success-text: #276749;
+      --tag-bg: #edf2f7; --warn-bg: #fffaf0; --warn-border: #f6ad55; --warn-text: #744210;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; transition: background 0.25s, color 0.25s; }
+
+    /* ── AUTH PAGES ── */
+    .auth-wrapper {
+      min-height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .auth-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 32px;
+      width: 100%; max-width: 420px;
+    }
+    .auth-logo {
+      width: 52px; height: 52px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; margin: 0 auto 16px;
+    }
+    .auth-title { text-align: center; font-size: 1.4rem; font-weight: 700; margin-bottom: 4px; }
+    .auth-subtitle { text-align: center; font-size: 0.82rem; color: var(--muted); margin-bottom: 28px; }
+    .auth-input-group { margin-bottom: 14px; }
+    .auth-input-group label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 5px; }
+    .auth-input-group input {
+      width: 100%; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); font-size: 0.9rem;
+      padding: 10px 40px 10px 14px; outline: none; transition: border-color 0.2s;
+    }
+    .auth-input-group input:focus { border-color: var(--accent); }
+    .input-wrap { position: relative; }
+    .eye-btn {
+      position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+      background: none; border: none; cursor: pointer; color: var(--muted);
+      font-size: 1rem; padding: 0; line-height: 1;
+    }
+    .eye-btn:hover { color: var(--text); }
+    .auth-btn {
+      width: 100%; padding: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none; border-radius: 10px; color: #fff;
+      font-size: 0.95rem; font-weight: 600; cursor: pointer;
+      margin-top: 6px; transition: opacity 0.2s;
+    }
+    .auth-btn:hover { opacity: 0.88; }
+    .auth-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .auth-switch { text-align: center; margin-top: 20px; font-size: 0.84rem; color: var(--muted); }
+    .auth-switch a { color: var(--accent); cursor: pointer; text-decoration: none; font-weight: 600; }
+    .auth-switch a:hover { text-decoration: underline; }
+    .auth-msg {
+      padding: 10px 14px; border-radius: 8px; font-size: 0.84rem;
+      margin-bottom: 16px; display: none; line-height: 1.5;
+    }
+    .auth-msg.error { display: block; background: var(--error-bg); border: 1px solid var(--error-border); color: var(--error-text); }
+    .auth-msg.success { display: block; background: var(--success-bg); border: 1px solid var(--success-text); color: var(--success-text); }
+
+    /* ── MAIN APP ── */
+    #mainApp { display: none; }
+    header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 14px 28px; display: flex; align-items: center;
+      justify-content: space-between; position: sticky; top: 0; z-index: 100;
+    }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      font-size: 17px;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; }
+    header p { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .user-badge {
+      background: var(--tag-bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 12px; font-size: 0.8rem; color: var(--text);
+    }
+    .header-btn {
+      background: var(--tag-bg); border: 1px solid var(--border);
+      color: var(--text); padding: 6px 12px; border-radius: 8px;
+      font-size: 0.8rem; cursor: pointer; transition: background 0.2s; white-space: nowrap;
+    }
+    .header-btn:hover { background: var(--border); }
+
+    .container {
+      max-width: 1140px; margin: 0 auto; padding: 24px 20px;
+      display: grid; grid-template-columns: 420px 1fr; gap: 22px; align-items: start;
+    }
+    @media (max-width: 860px) { .container { grid-template-columns: 1fr; } }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
+    .card-title { font-size: 0.78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 16px; }
+
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 5px; margin-top: 14px; }
+    label:first-of-type { margin-top: 0; }
+    select, textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); font-size: 0.88rem;
+      padding: 9px 12px; outline: none; transition: border-color 0.2s; resize: vertical;
+    }
+    select:focus, textarea:focus { border-color: var(--accent); }
+    select { cursor: pointer; height: 40px; resize: none; }
+    textarea { font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; line-height: 1.6; }
+    #code { min-height: 200px; }
+    #error { min-height: 80px; }
+
+    #analyzeBtn {
+      margin-top: 18px; width: 100%; padding: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none; border-radius: 10px; color: #fff;
+      font-size: 0.95rem; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    #analyzeBtn:hover { opacity: 0.88; }
+    #analyzeBtn:active { transform: scale(0.98); }
+    #analyzeBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .toast {
+      display: none; padding: 10px 14px; border-radius: 8px;
+      margin-top: 12px; font-size: 0.84rem; line-height: 1.5;
+      background: var(--error-bg); border: 1px solid var(--error-border); color: var(--error-text);
+    }
+    .toast.show { display: block; }
+
+    .right-col { display: flex; flex-direction: column; gap: 20px; }
+    .output-card { display: none; }
+    .output-card.visible { display: block; }
+    .output-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; flex-wrap: wrap; gap: 8px; }
+    .output-header-left { display: flex; align-items: center; gap: 10px; }
+    .badge { background: var(--success-bg); color: var(--success-text); font-size: 0.72rem; padding: 3px 9px; border-radius: 20px; font-weight: 700; }
+    .action-btns { display: flex; gap: 8px; }
+    .action-btn {
+      background: var(--tag-bg); border: 1px solid var(--border); color: var(--muted);
+      padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; cursor: pointer;
+      transition: background 0.2s, color 0.2s; white-space: nowrap;
+    }
+    .action-btn:hover { background: var(--border); color: var(--text); }
+
+    #output { line-height: 1.8; font-size: 0.9rem; color: var(--text); }
+    #output h2 { font-size: 0.95rem; font-weight: 700; color: var(--accent); margin: 20px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+    #output h2:first-child { margin-top: 0; }
+    #output p { margin-bottom: 10px; }
+    #output ol, #output ul { padding-left: 20px; margin-bottom: 10px; }
+    #output li { margin-bottom: 4px; }
+    #output pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px; overflow-x: auto; margin: 10px 0; }
+    #output code:not(pre code) { background: var(--tag-bg); padding: 2px 5px; border-radius: 4px; font-size: 0.84em; color: #f6ad55; }
+
+    .history-card { display: none; }
+    .history-card.visible { display: block; }
+    #historyList { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+    .history-item { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; cursor: pointer; transition: border-color 0.2s; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .history-item:hover { border-color: var(--accent); }
+    .history-item-info { flex: 1; min-width: 0; }
+    .history-item-lang { font-size: 0.72rem; font-weight: 700; color: var(--accent); text-transform: uppercase; }
+    .history-item-snippet { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .history-del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.9rem; padding: 2px 4px; border-radius: 4px; }
+    .history-del:hover { color: var(--error-text); background: var(--error-bg); }
+    .clear-btn { margin-top: 10px; background: none; border: 1px solid var(--border); color: var(--muted); padding: 5px 12px; border-radius: 6px; font-size: 0.78rem; cursor: pointer; }
+    .clear-btn:hover { background: var(--error-bg); color: var(--error-text); border-color: var(--error-border); }
+
+    .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .verify-card { display:none; }
+    .verify-card.visible { display:block; }
+    .verdict-badge {
+      display:inline-flex; align-items:center; gap:6px;
+      padding:6px 14px; border-radius:20px; font-size:0.82rem; font-weight:700;
+    }
+    .verdict-verified   { background:#22543d; color:#9ae6b4; }
+    .verdict-partial    { background:#744210; color:#fefcbf; }
+    .verdict-unverified { background:#742a2a; color:#fed7d7; }
+    .test-table { width:100%; border-collapse:collapse; font-size:0.82rem; margin-top:14px; }
+    .test-table th { text-align:left; padding:7px 10px; color:var(--muted); font-size:0.72rem; text-transform:uppercase; border-bottom:1px solid var(--border); }
+    .test-table td { padding:8px 10px; border-bottom:1px solid var(--border); font-family:monospace; vertical-align:top; }
+    .test-table tr:last-child td { border-bottom:none; }
+    .pass-badge { color:#9ae6b4; font-weight:700; }
+    .fail-badge { color:#fc8181; font-weight:700; }
+    .verify-btn {
+      margin-top:10px; width:100%; padding:10px;
+      background: var(--tag-bg); border:1px solid var(--accent);
+      border-radius:10px; color:var(--accent);
+      font-size:0.9rem; font-weight:600; cursor:pointer;
+      display:flex; align-items:center; justify-content:center; gap:8px;
+      transition: background 0.2s;
+    }
+    .verify-btn:hover { background:var(--accent); color:#fff; }
+    .verify-btn:disabled { opacity:0.45; cursor:not-allowed; }
+
+    #mismatchBanner { display:none; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.88rem; }
+  </style>
+  <script>
+    // Immediately hide login page if user session exists — prevents any flash
+    if (sessionStorage.getItem("ca_user") && sessionStorage.getItem("ca_email")) {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.getElementById("loginPage").style.display = "none";
+      });
+    }
+  </script>
+</head>
+<body>
+
+<!-- ── LOGIN PAGE ── -->
+<div id="loginPage" class="auth-wrapper">
+  <div class="auth-box">
+    <div class="auth-logo">🤖</div>
+    <div class="auth-title">Welcome</div>
+    <div class="auth-subtitle">Smart Coding Assistant — Login to continue</div>
+    <div class="auth-msg" id="loginMsg"></div>
+    <div class="auth-input-group">
+      <label>Email Address</label>
+      <input type="email" id="loginEmail" placeholder="you@gmail.com" oninput="validateEmail(this, 'loginEmailErr')" />
+      <div id="loginEmailErr" style="color:#fc8181;font-size:0.75rem;margin-top:4px;display:none;">⚠️ Please enter a valid email address.</div>
+    </div>
+    <div class="auth-input-group">
+      <label>Password</label>
+      <div class="input-wrap">
+        <input type="password" id="loginPassword" placeholder="Enter your password" />
+        <button class="eye-btn" onclick="toggleEye('loginPassword', this)" type="button">👁️</button>
+      </div>
+    </div>
+    <button class="auth-btn" onclick="login()">Login</button>
+    <div class="auth-switch">
+      Don't have an account? <a onclick="showRegister()">Register here</a>
+    </div>
+  </div>
+</div>
+
+<!-- ── REGISTER PAGE ── -->
+<div id="registerPage" class="auth-wrapper" style="display:none;">
+  <div class="auth-box">
+    <div class="auth-logo">🤖</div>
+    <div class="auth-title">Create Account</div>
+    <div class="auth-subtitle">Smart Coding Assistant — Register to get started</div>
+    <div class="auth-msg" id="registerMsg"></div>
+    <div class="auth-input-group">
+      <label>Full Name</label>
+      <input type="text" id="registerName" placeholder="Your full name" />
+    </div>
+    <div class="auth-input-group">
+      <label>Email Address</label>
+      <input type="email" id="registerEmail" placeholder="you@gmail.com" oninput="validateEmail(this, 'registerEmailErr')" />
+      <div id="registerEmailErr" style="color:#fc8181;font-size:0.75rem;margin-top:4px;display:none;">⚠️ Please enter a valid email address.</div>
+    </div>
+    <div class="auth-input-group">
+      <label>Password <span style="color:var(--muted);font-size:0.75rem">(min 6 characters)</span></label>
+      <div class="input-wrap">
+        <input type="password" id="registerPassword" placeholder="Create a password" />
+        <button class="eye-btn" onclick="toggleEye('registerPassword', this)" type="button">👁️</button>
+      </div>
+    </div>
+    <button class="auth-btn" onclick="register()">Create Account</button>
+    <div class="auth-switch">
+      Already have an account? <a onclick="showLogin()">Login here</a>
+    </div>
+  </div>
+</div>
+
+<!-- ── MAIN APP ── -->
+<div id="mainApp">
+  <header>
+    <div class="header-left">
+      <div class="logo">🤖</div>
+      <div>
+        <h1>Smart Coding Assistant</h1>
+        <p>Generative AI-Based Debugging &amp; Code Explanation</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="user-badge">👤 <span id="userNameDisplay"></span></div>
+      <a class="header-btn" href="profile.html">👤 Profile</a>
+      <button class="header-btn" onclick="toggleTheme()" id="themeBtn">☀️ Light</button>
+      <button class="header-btn" onclick="logout()">🚪 Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <div class="card-title">📥 Your Code</div>
+      <label>Programming Language</label>
+      <select id="language">
+        <option value="Python">Python</option>
+        <option value="C">C</option>
+        <option value="C++">C++</option>
+        <option value="Java">Java</option>
+        <option value="JavaScript">JavaScript</option>
+      </select>
+      <label>Source Code <span style="color:var(--error-border)">*</span></label>
+      <textarea id="code" spellcheck="false" placeholder="Paste your code here..."></textarea>
+      <label>Compiler / Interpreter Error <span style="color:var(--muted)">(optional)</span></label>
+      <textarea id="error" spellcheck="false" placeholder="Paste the error message here..."></textarea>
+      <button id="analyzeBtn" onclick="analyze()">
+        <span id="btnText">⚡ Analyze Code</span>
+      </button>
+      <button id="backBtn" onclick="clearForm()" style="display:none;margin-top:10px;width:100%;padding:10px;background:var(--tag-bg);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:0.9rem;font-weight:600;cursor:pointer;display:none;align-items:center;justify-content:center;gap:6px;">⬅ Clear &amp; Enter New Code</button>
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <div class="right-col">
+      <div class="card output-card" id="outputCard">
+        <div class="output-header">
+          <div class="output-header-left">
+            <div class="card-title" style="margin:0">🧠 AI Analysis</div>
+            <span class="badge">Complete</span>
+          </div>
+          <div class="action-btns">
+            <button class="action-btn" onclick="copyOutput()">📋 Copy</button>
+            <button class="action-btn" onclick="downloadReport()">⬇️ Download</button>
+          </div>
+        </div>
+        <div id="mismatchBanner"></div>
+        <div id="output"></div>
+        <!-- Verify Fix button appears after analysis -->
+        <button class="verify-btn" id="verifyBtn" style="display:none" onclick="verifyFix()">
+          <span id="verifyBtnText">🧪 Verify Fix with Test Cases</span>
+        </button>
+      </div>
+
+      <!-- Verify Results Card -->
+      <div class="card verify-card" id="verifyCard">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
+          <div class="card-title" style="margin:0">🧪 Fix Verification Results</div>
+          <span id="verdictBadge" class="verdict-badge"></span>
+        </div>
+        <div id="verifyMessage" style="font-size:0.85rem;color:var(--muted);margin-bottom:10px;"></div>
+        <div id="verifyTestsWrap"></div>
+      </div>
+
+      <div class="card history-card" id="historyCard">
+        <div class="card-title">🕘 Recent Analyses</div>
+        <div id="historyList"></div>
+        <button class="clear-btn" onclick="clearHistory()">🗑 Clear History</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = "http://localhost:5000";
+  let history = [];
+
+  function validateEmail(input, errId) {
+    const valid = /^[\w\.-]+@[\w\.-]+\.\w{2,}$/.test(input.value.trim());
+    const err   = document.getElementById(errId);
+    if (input.value.trim() === "") { err.style.display = "none"; return; }
+    err.style.display = valid ? "none" : "block";
+    input.style.borderColor = valid ? "" : "#fc8181";
+  }
+
+  function toggleEye(inputId, btn) {
+    const input = document.getElementById(inputId);
+    const isHidden = input.type === "password";
+    input.type = isHidden ? "text" : "password";
+    btn.textContent = isHidden ? "🙈" : "👁️";
+  }
+
+  function showLogin() {
+    document.getElementById("loginPage").style.display = "flex";
+    document.getElementById("registerPage").style.display = "none";
+    clearAuthMsgs();
+  }
+  function showRegister() {
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("registerPage").style.display = "flex";
+    clearAuthMsgs();
+  }
+  function clearAuthMsgs() {
+    ["loginMsg","registerMsg"].forEach(id => {
+      const el = document.getElementById(id);
+      el.className = "auth-msg"; el.textContent = "";
+    });
+  }
+  function showAuthMsg(id, text, type) {
+    const el = document.getElementById(id);
+    el.textContent = text; el.className = "auth-msg " + type;
+  }
+
+  // ── Register ──
+  async function register() {
+    const name     = document.getElementById("registerName").value.trim();
+    const email    = document.getElementById("registerEmail").value.trim();
+    const password = document.getElementById("registerPassword").value.trim();
+    try {
+      const res  = await fetch(`${API}/register`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({name,email,password}) });
+      const data = await res.json();
+      if (!res.ok) showAuthMsg("registerMsg", "❌ " + data.error, "error");
+      else { showAuthMsg("registerMsg", "✅ " + data.message + " Please login.", "success"); setTimeout(showLogin, 1500); }
+    } catch { showAuthMsg("registerMsg", "❌ Cannot connect to backend.", "error"); }
+  }
+
+  // ── Login ──
+  async function login() {
+    const email    = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value.trim();
+    try {
+      const res  = await fetch(`${API}/login`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({email,password}) });
+      const data = await res.json();
+      if (!res.ok) { showAuthMsg("loginMsg", "❌ " + data.error, "error"); return; }
+      sessionStorage.setItem("ca_user", data.name);
+      sessionStorage.setItem("ca_email", email);
+      // Load persistent history from server
+      await loadHistoryFromServer(email);
+      showMainApp(data.name);
+    } catch { showAuthMsg("loginMsg", "❌ Cannot connect to backend.", "error"); }
+  }
+
+  // ── Load history from server ──
+  async function loadHistoryFromServer(email) {
+    try {
+      const res  = await fetch(`${API}/history/load`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({email}) });
+      const data = await res.json();
+      history = data.history || [];
+    } catch { history = []; }
+  }
+
+  // ── Save one entry to server ──
+  async function saveHistoryToServer(entry) {
+    const email = sessionStorage.getItem("ca_email");
+    if (!email) return;
+    try {
+      await fetch(`${API}/history/save`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({email, entry}) });
+    } catch {}
+  }
+
+  function showMainApp(name) {
+    document.getElementById("loginPage").style.display    = "none";
+    document.getElementById("registerPage").style.display = "none";
+    document.getElementById("mainApp").style.display      = "block";
+    document.getElementById("userNameDisplay").textContent = name;
+    renderHistory();
+  }
+
+  function logout() {
+    sessionStorage.clear();
+    history = [];
+    document.getElementById("mainApp").style.display   = "none";
+    document.getElementById("loginPage").style.display = "flex";
+    document.getElementById("loginEmail").value    = "";
+    document.getElementById("loginPassword").value = "";
+    clearAuthMsgs();
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const isDark = html.getAttribute("data-theme") === "dark";
+    html.setAttribute("data-theme", isDark ? "light" : "dark");
+    document.getElementById("themeBtn").textContent = isDark ? "🌙 Dark" : "☀️ Light";
+    document.getElementById("hljs-theme").href = isDark
+      ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css"
+      : "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css";
+  }
+
+  // ── Analyze ──
+  async function analyze() {
+    const language = document.getElementById("language").value;
+    const code     = document.getElementById("code").value.trim();
+    const error    = document.getElementById("error").value.trim();
+    hideToast();
+    if (!code) { showToast("⚠️ Please paste your source code before analyzing."); return; }
+    setLoading(true);
+    try {
+      const res  = await fetch(`${API}/analyze`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({language,code,error}), signal: AbortSignal.timeout(35000) });
+      const data = await res.json();
+      if (!res.ok) { showToast("❌ " + (data.error || "Something went wrong.")); return; }
+      if (data.mismatch) {
+        showToast("⚠️ " + data.analysis.replace("LANGUAGE_MISMATCH:","").trim());
+        document.getElementById("outputCard").classList.remove("visible");
+        return;
+      }
+      renderOutput(data.analysis);
+      const entry = { language, code, error, analysis: data.analysis };
+      history.unshift(entry);
+      if (history.length > 20) history.pop();
+      renderHistory();
+      saveHistoryToServer(entry); // save to backend permanently
+    } catch (e) {
+      showToast(e.name==="TimeoutError"||e.name==="AbortError" ? "⏱️ Request timed out." : "🔌 Cannot connect to backend. Make sure Flask is running on port 5000.");
+    } finally { setLoading(false); }
+  }
+
+  // ── Verify Fix ──
+  let lastAnalysis = "";
+  let lastLanguage = "";
+
+  async function verifyFix() {
+    const btn = document.getElementById("verifyBtn");
+    const txt = document.getElementById("verifyBtnText");
+    btn.disabled = true;
+    txt.innerHTML = `<div class="spinner"></div>&nbsp;Running tests...`;
+
+    try {
+      const res = await fetch(`${API}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: lastLanguage, analysis: lastAnalysis })
+      });
+      const data = await res.json();
+      console.log("[VERIFY RESPONSE]", data);
+      if (!res.ok) { showToast("\u274c " + (data.error || "Verification failed.")); return; }
+
+      const verifyCard    = document.getElementById("verifyCard");
+      const verdictBadge  = document.getElementById("verdictBadge");
+      const verifyMessage = document.getElementById("verifyMessage");
+      const testsWrap     = document.getElementById("verifyTestsWrap");
+
+      // Verdict badge
+      if (data.verdict === "verified") {
+        verdictBadge.className = "verdict-badge verdict-verified";
+        verdictBadge.textContent = `\u2705 Verified (${data.passed}/${data.total} tests passed)`;
+      } else if (data.verdict === "partially_verified") {
+        verdictBadge.className = "verdict-badge verdict-partial";
+        verdictBadge.textContent = `\u26a0\ufe0f Partially Verified (${data.passed}/${data.total} tests passed)`;
+      } else {
+        verdictBadge.className = "verdict-badge verdict-unverified";
+        verdictBadge.textContent = "\u274c Unverified";
+      }
+
+      // Message for non-Python
+      verifyMessage.textContent = data.message || "";
+
+      // Test results table
+      if (data.tests && data.tests.length > 0) {
+        testsWrap.innerHTML = `
+          <table class="test-table">
+            <thead><tr><th>#</th><th>Input</th><th>Expected</th><th>Actual Output</th><th>Result</th></tr></thead>
+            <tbody>
+              ${data.tests.map((t, i) => `
+                <tr>
+                  <td style="color:var(--muted)">${i+1}</td>
+                  <td>${t.input || "(none)"}</td>
+                  <td>${t.expected}</td>
+                  <td>${t.actual}</td>
+                  <td>${t.passed ? '<span class="pass-badge">\u2705 Pass</span>' : '<span class="fail-badge">\u274c Fail</span>'}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>`;
+      } else {
+        testsWrap.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;padding:10px 0">${data.message || "No test results available."}</div>`;
+      }
+
+      verifyCard.classList.add("visible");
+      verifyCard.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    } catch (e) {
+      showToast("\ud83d\udd0c Cannot connect to backend.");
+    } finally {
+      btn.disabled = false;
+      txt.innerHTML = "\ud83e\uddea Verify Fix with Test Cases";
+    }
+  }
+
+  function renderOutput(markdown) {
+    const outputCard = document.getElementById("outputCard");
+    const output     = document.getElementById("output");
+    document.getElementById("mismatchBanner").style.display = "none";
+    document.getElementById("verifyCard").classList.remove("visible");
+    output.innerHTML = marked.parse(markdown);
+    output.querySelectorAll("pre code").forEach(el => hljs.highlightElement(el));
+    // Store for verify
+    lastAnalysis = markdown;
+    lastLanguage = document.getElementById("language").value;
+    // Show verify button
+    document.getElementById("verifyBtn").style.display = "flex";
+    outputCard.classList.add("visible");
+    outputCard.scrollIntoView({ behavior:"smooth", block:"start" });
+  }
+
+  function setLoading(on) {
+    const btn = document.getElementById("analyzeBtn");
+    const txt = document.getElementById("btnText");
+    btn.disabled  = on;
+    txt.innerHTML = on ? `<div class="spinner"></div>&nbsp;Analyzing...` : "⚡ Analyze Code";
+  }
+
+  function showToast(msg) { const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); }
+  function hideToast()    { document.getElementById("toast").classList.remove("show"); }
+
+  function copyOutput() {
+    navigator.clipboard.writeText(document.getElementById("output").innerText).then(() => {
+      const btn = document.querySelector(".action-btn");
+      btn.textContent = "✅ Copied!";
+      setTimeout(() => btn.textContent = "📋 Copy", 2000);
+    });
+  }
+
+  function downloadReport() {
+    const language = document.getElementById("language").value;
+    const text     = document.getElementById("output").innerText;
+    const blob = new Blob([`Smart Coding Assistant — Analysis Report\n${"=".repeat(45)}\nLanguage: ${language}\n\n${text}`], {type:"text/plain"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `analysis-${language.toLowerCase()}-${Date.now()}.txt`;
+    a.click(); URL.revokeObjectURL(a.href);
+  }
+
+  function renderHistory() {
+    const card = document.getElementById("historyCard");
+    const list = document.getElementById("historyList");
+    if (history.length === 0) { card.classList.remove("visible"); return; }
+    card.classList.add("visible");
+    list.innerHTML = history.map((item,i) => `
+      <div class="history-item" onclick="loadHistory(${i})">
+        <div class="history-item-info">
+          <div class="history-item-lang">${item.language}</div>
+          <div class="history-item-snippet">${item.code.slice(0,60).replace(/\n/g," ")}…</div>
+        </div>
+        <button class="history-del" onclick="deleteHistory(event,${i})">✕</button>
+      </div>`).join("");
+  }
+
+  function loadHistory(i) {
+    const item = history[i];
+    document.getElementById("language").value = item.language;
+    document.getElementById("code").value     = item.code;
+    document.getElementById("error").value    = item.error;
+    renderOutput(item.analysis);
+    document.getElementById("backBtn").style.display = "flex";
+    window.scrollTo({ top:0, behavior:"smooth" });
+  }
+
+  function deleteHistory(e, i) {
+    e.stopPropagation();
+    history.splice(i, 1);
+    renderHistory();
+    // sync deletion to server
+    const email = sessionStorage.getItem("ca_email");
+    if (email) fetch(`${API}/history/save`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({email, entry: null, replace_all: history}) }).catch(()=>{});
+  }
+
+  function clearForm() {
+    document.getElementById("code").value  = "";
+    document.getElementById("error").value = "";
+    document.getElementById("output").innerHTML = "";
+    document.getElementById("outputCard").classList.remove("visible");
+    document.getElementById("verifyCard").classList.remove("visible");
+    document.getElementById("verifyBtn").style.display = "none";
+    document.getElementById("backBtn").style.display = "none";
+    hideToast();
+    window.scrollTo({ top:0, behavior:"smooth" });
+  }
+
+  function clearHistory() {
+    history = [];
+    renderHistory();
+    const email = sessionStorage.getItem("ca_email");
+    if (email) fetch(`${API}/history/clear`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({email}) }).catch(()=>{});
+  }
+
+  // Auto-login if session exists
+  const savedUser = sessionStorage.getItem("ca_user");
+  const savedEmail = sessionStorage.getItem("ca_email");
+  if (savedUser && savedEmail) {
+    // Hide login page immediately to prevent flash
+    document.getElementById("loginPage").style.display = "none";
+    loadHistoryFromServer(savedEmail).then(() => showMainApp(savedUser));
+  }
+
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    if (document.getElementById("loginPage").style.display !== "none") login();
+    else if (document.getElementById("registerPage").style.display !== "none") register();
+  });
+</script>
+</body>
+</html>
