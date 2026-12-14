@@ -261,53 +261,60 @@ def run_single(language: str, code: str, stdin: str) -> str:
 def generate_test_cases(language: str, code: str) -> list:
     """Generate comprehensive test cases covering all possible scenarios"""
     code_snippet = code[:800]
-    prompt = f"""Analyze this {language} code carefully and generate 5 comprehensive test inputs that cover ALL possible scenarios.
+    prompt = f"""Analyze this {language} code carefully.
 
 Code:
 {code_snippet}
 
-You MUST cover these cases (pick the ones relevant to this code):
-1. Normal/typical input (happy path)
-2. Edge case: zero, empty string, or minimum value
-3. Negative number or invalid-type boundary
-4. Large number or long string (boundary/stress)
-5. Another unique case specific to this code logic
+First, determine if this code reads input from stdin (e.g. input(), scanf, Scanner, readline) or has hardcoded values.
+
+IF the code reads stdin:
+  Generate 5 comprehensive stdin inputs covering:
+  1. Normal/typical input
+  2. Edge case: zero, empty, or minimum value
+  3. Negative or invalid boundary
+  4. Large or maximum boundary value
+  5. Another unique case specific to this code logic
+  Reply with JSON: {{"mode": "stdin", "inputs": ["val1", "val2", "val3", "val4", "val5"]}}
+
+IF the code has hardcoded values (no stdin):
+  Describe 5 logical test scenarios that verify the code behavior, e.g. what the code checks or computes.
+  Reply with JSON: {{"mode": "hardcoded", "inputs": ["description1", "description2", "description3", "description4", "description5"]}}
 
 Rules:
-- All 5 inputs MUST be different from each other
-- Each input should test a DIFFERENT behavior of the code
-- If code reads multiple values, provide them newline-separated (e.g. "3\n5")
-- If code needs no stdin, use empty string for all
-
-Reply with ONLY a JSON array of exactly 5 different strings. No markdown. Example:
-["10", "0", "-5", "999", "1"]"""
+- All 5 must be DIFFERENT from each other
+- If stdin reads multiple values, separate with newline (e.g. "3\\n5")
+- Reply with ONLY valid JSON. No markdown. No explanation."""
 
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
-            {"role": "system", "content": "Reply with only a valid JSON array of exactly 5 different strings. No markdown. No explanation."},
+            {"role": "system", "content": "Reply with only valid JSON as instructed. No markdown. No explanation."},
             {"role": "user", "content": prompt}
         ],
         temperature=0.7,
-        max_tokens=300,
+        max_tokens=400,
     )
     raw = response.choices[0].message.content.strip()
     print(f"[TEST INPUTS RAW]: {raw}")
     raw = raw.replace('null', '""')
 
-    inputs = []
+    parsed = None
     for fn in [
         lambda: json.loads(raw),
-        lambda: json.loads(re.search(r"\[[\s\S]*\]", raw).group()),
+        lambda: json.loads(re.search(r"\{[\s\S]*\}", raw).group()),
         lambda: json.loads(re.sub(r"```[a-z]*\n?|```", "", raw).strip()),
     ]:
         try:
             result = fn()
-            if isinstance(result, list):
-                inputs = [str(x) if x is not None else "" for x in result]
+            if isinstance(result, dict) and "inputs" in result:
+                parsed = result
                 break
         except:
             continue
+
+    mode   = parsed.get("mode", "stdin") if parsed else "stdin"
+    inputs = [str(x) if x is not None else "" for x in parsed.get("inputs", [])] if parsed else []
 
     if not inputs:
         inputs = ["", "", "", "", ""]
@@ -315,12 +322,19 @@ Reply with ONLY a JSON array of exactly 5 different strings. No markdown. Exampl
     # Step 2: Run the corrected code with each input to get REAL expected output
     tests = []
     for inp in inputs[:5]:
-        if language in ("Python", "JavaScript"):
-            expected = run_single(language, code, inp)
-            tests.append({"input": inp, "expected": expected})
+        if mode == "hardcoded":
+            # No stdin — run once with empty input, use description as label
+            if language in ("Python", "JavaScript"):
+                expected = run_single(language, code, "")
+            else:
+                expected = "__RUN__"
+            tests.append({"input": inp, "expected": expected, "mode": "hardcoded"})
         else:
-            # For C, C++, Java — use LLM to simulate since we may not have compiler
-            tests.append({"input": inp, "expected": "__RUN__"})
+            if language in ("Python", "JavaScript"):
+                expected = run_single(language, code, inp)
+            else:
+                expected = "__RUN__"
+            tests.append({"input": inp, "expected": expected, "mode": "stdin"})
 
     return tests
 

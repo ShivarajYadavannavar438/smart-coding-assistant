@@ -549,15 +549,15 @@
       if (data.tests && data.tests.length > 0) {
         testsWrap.innerHTML = `
           <table class="test-table">
-            <thead><tr><th>#</th><th>Input</th><th>Expected</th><th>Actual Output</th><th>Result</th></tr></thead>
+            <thead><tr><th>#</th><th>Test Case</th><th>Expected</th><th>Actual Output</th><th>Result</th></tr></thead>
             <tbody>
               ${data.tests.map((t, i) => `
                 <tr>
                   <td style="color:var(--muted)">${i+1}</td>
-                  <td>${t.input || "(none)"}</td>
+                  <td>${t.mode === 'hardcoded' ? `<span style="color:var(--accent);font-style:italic">${t.input}</span>` : (t.input || "(none)")}</td>
                   <td>${t.expected}</td>
                   <td>${t.actual}</td>
-                  <td>${t.passed ? '<span class="pass-badge">\u2705 Pass</span>' : '<span class="fail-badge">\u274c Fail</span>'}</td>
+                  <td>${t.passed ? '<span class="pass-badge">✅ Pass</span>' : '<span class="fail-badge">❌ Fail</span>'}</td>
                 </tr>`).join("")}
             </tbody>
           </table>`;
