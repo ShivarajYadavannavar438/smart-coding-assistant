@@ -28,6 +28,8 @@ USERS_FILE = os.path.join(os.path.dirname(__file__), "users.json")
 # ── Helpers ──────────────────────────────────────────────────
 
 def load_users():
+    if not os.path.exists(USERS_FILE):
+        save_users([])
     with open(USERS_FILE, "r") as f:
         return json.load(f)
 
