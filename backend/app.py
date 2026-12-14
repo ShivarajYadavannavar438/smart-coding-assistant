@@ -259,32 +259,37 @@ def run_single(language: str, code: str, stdin: str) -> str:
 
 
 def generate_test_cases(language: str, code: str) -> list:
-    """Generate test cases by running the corrected code to get real expected output"""
+    """Generate comprehensive test cases covering all possible scenarios"""
     code_snippet = code[:800]
-    prompt = f"""Analyze this {language} code and generate 3 DIVERSE and DIFFERENT stdin test inputs.
+    prompt = f"""Analyze this {language} code carefully and generate 5 comprehensive test inputs that cover ALL possible scenarios.
 
 Code:
 {code_snippet}
 
-Rules:
-- Each input must be DIFFERENT from the others
-- Cover different cases: normal value, edge case (0, empty, negative), large/boundary value
-- If code takes a number, use 3 different numbers (e.g. 5, 0, -3)
-- If code takes a string, use 3 different strings
-- If code needs no stdin, use empty string for all
-- Do NOT repeat the same input
+You MUST cover these cases (pick the ones relevant to this code):
+1. Normal/typical input (happy path)
+2. Edge case: zero, empty string, or minimum value
+3. Negative number or invalid-type boundary
+4. Large number or long string (boundary/stress)
+5. Another unique case specific to this code logic
 
-Reply with ONLY a JSON array of exactly 3 different strings. No markdown. Example:
-["5", "0", "-3"]"""
+Rules:
+- All 5 inputs MUST be different from each other
+- Each input should test a DIFFERENT behavior of the code
+- If code reads multiple values, provide them newline-separated (e.g. "3\n5")
+- If code needs no stdin, use empty string for all
+
+Reply with ONLY a JSON array of exactly 5 different strings. No markdown. Example:
+["10", "0", "-5", "999", "1"]"""
 
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
-            {"role": "system", "content": "Reply with only a valid JSON array of exactly 3 different strings. No markdown. No explanation."},
+            {"role": "system", "content": "Reply with only a valid JSON array of exactly 5 different strings. No markdown. No explanation."},
             {"role": "user", "content": prompt}
         ],
         temperature=0.7,
-        max_tokens=200,
+        max_tokens=300,
     )
     raw = response.choices[0].message.content.strip()
     print(f"[TEST INPUTS RAW]: {raw}")
@@ -305,11 +310,11 @@ Reply with ONLY a JSON array of exactly 3 different strings. No markdown. Exampl
             continue
 
     if not inputs:
-        inputs = ["", "", ""]
+        inputs = ["", "", "", "", ""]
 
     # Step 2: Run the corrected code with each input to get REAL expected output
     tests = []
-    for inp in inputs[:3]:
+    for inp in inputs[:5]:
         if language in ("Python", "JavaScript"):
             expected = run_single(language, code, inp)
             tests.append({"input": inp, "expected": expected})
