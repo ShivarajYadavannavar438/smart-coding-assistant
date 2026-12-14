@@ -10,7 +10,7 @@ import os, json, re, subprocess, tempfile, shutil, time
 import bcrypt
 from dotenv import load_dotenv
 
-import time
+load_dotenv()
 
 app = Flask(__name__)
 CORS(app, origins=["https://shivarajyadavannavar438.github.io", "http://localhost:5500", "http://127.0.0.1:5500", "null"])
@@ -33,12 +33,18 @@ def groq_call(messages, temperature=0.3, max_tokens=800):
             )
         except RateLimitError:
             if attempt < 2:
-                time.sleep(10 * (attempt + 1))  # wait 10s, then 20s
+                time.sleep(10 * (attempt + 1))
             else:
                 raise
 
 
+SUPPORTED_LANGUAGES = {"Python", "C", "C++", "Java", "JavaScript"}
 USERS_FILE = os.path.join(os.path.dirname(__file__), "users.json")
+
+
+@app.route("/ping")
+def ping():
+    return jsonify({"status": "ok"})
 
 
 # ── Helpers ──────────────────────────────────────────────────

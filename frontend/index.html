@@ -501,7 +501,7 @@
       renderHistory();
       saveHistoryToServer(entry); // save to backend permanently
     } catch (e) {
-      showToast(e.name==="TimeoutError"||e.name==="AbortError" ? "⏱️ Request timed out." : "🔌 Cannot connect to backend. Make sure Flask is running on port 5000.");
+      showToast(e.name==="TimeoutError"||e.name==="AbortError" ? "⏱️ Request timed out. The server may be waking up, please try again in 30 seconds." : "🔌 Server is waking up (Render free tier). Please wait 30 seconds and try again.");
     } finally { setLoading(false); }
   }
 
@@ -683,6 +683,9 @@
     const email = sessionStorage.getItem("ca_email");
     if (email) fetch(`${API}/history/clear`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({email}) }).catch(()=>{});
   }
+
+  // Ping backend on load to wake up Render free tier
+  fetch(`${API}/ping`).catch(() => {});
 
   // Auto-login if session exists
   const savedUser = sessionStorage.getItem("ca_user");
