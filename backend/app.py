@@ -309,33 +309,40 @@ def _clean_output(raw: str) -> str:
 
 
 def generate_test_cases(language: str, code: str) -> list:
-    """Generate comprehensive test cases covering all possible scenarios"""
-    code_snippet = code[:800]
-    stdin_json  = '{"mode": "stdin", "inputs": ["v1","v2","v3","v4","v5"]}'
-    hard_json   = '{"mode": "hardcoded", "cases": [{"label": "description", "expected": "output"},...]}'
+    """Analyze code logic and generate all valid + invalid test cases with expected outputs"""
+    code_snippet = code[:1200]
+    stdin_json  = '{"mode": "stdin", "cases": [{"input": "value", "expected": "exact output", "label": "description"},...]}'
+    hard_json   = '{"mode": "hardcoded", "cases": [{"input": "", "expected": "exact output", "label": "description"}]}'
     prompt = (
-        f"Analyze this {language} code carefully.\n\n"
+        f"You are a test case generator. Analyze this {language} code carefully and understand its logic completely.\n\n"
         f"Code:\n{code_snippet}\n\n"
-        "Determine if this code reads input from stdin (input(), scanf, Scanner, readline, etc.) or uses only hardcoded values.\n\n"
-        f"IF stdin is used - generate 5 diverse stdin inputs:\n"
-        "1. Normal/typical value\n2. Zero or minimum boundary\n3. Negative or invalid boundary\n"
-        f"4. Large/maximum boundary\n5. Another unique case\nReply: " + stdin_json + "\n\n"
-        "IF hardcoded (no stdin) - generate 5 scenario descriptions + their expected output:\n"
-        "Reply: " + hard_json + "\n\n"
-        "Rules:\n"
-        "- stdin inputs: all different, newline-separated if multiple values needed\n"
-        "- hardcoded expected: exact output the code would print (e.g. 'Palindrome number')\n"
-        "- Reply ONLY valid JSON. No markdown."
+        "STEP 1: Determine if the code reads from stdin or uses hardcoded values.\n\n"
+        "STEP 2: Generate test cases covering ALL of these scenarios (where applicable):\n"
+        "- Valid typical input (normal case)\n"
+        "- Valid boundary minimum (e.g. 0, 1, empty string)\n"
+        "- Valid boundary maximum (e.g. large number, long string)\n"
+        "- Invalid input (negative number, wrong type, out of range)\n"
+        "- Special/edge case unique to this code logic\n\n"
+        "STEP 3: For EACH test case, compute the EXACT expected output by tracing the code logic.\n\n"
+        "IF code reads stdin:\n"
+        "Reply: " + stdin_json + "\n\n"
+        "IF code is hardcoded (no stdin):\n"
+        "Reply: " + hard_json + " (only 1 case since output is always the same)\n\n"
+        "CRITICAL RULES:\n"
+        "- expected must be the EXACT output the code prints, nothing else\n"
+        "- For multiple inputs use newline-separated values (e.g. \"3\\n5\")\n"
+        "- label must be short (e.g. \"Typical input\", \"Zero boundary\", \"Negative number\")\n"
+        "- Reply ONLY valid JSON. No markdown. No explanation."
     )
 
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
-            {"role": "system", "content": "Reply with only valid JSON as instructed. No markdown. No explanation."},
+            {"role": "system", "content": "You are a precise test case generator. Trace code logic exactly. Reply only valid JSON."},
             {"role": "user", "content": prompt}
         ],
-        temperature=0.7,
-        max_tokens=500,
+        temperature=0.3,
+        max_tokens=800,
     )
     raw = response.choices[0].message.content.strip()
     print(f"[TEST INPUTS RAW]: {raw}")
@@ -349,35 +356,40 @@ def generate_test_cases(language: str, code: str) -> list:
     ]:
         try:
             result = fn()
-            if isinstance(result, dict) and ("inputs" in result or "cases" in result):
+            if isinstance(result, dict) and "cases" in result:
                 parsed = result
                 break
         except:
             continue
 
-    mode = parsed.get("mode", "stdin") if parsed else "stdin"
+    if not parsed:
+        return [{"input": "", "expected": "__RUN__", "label": "Default", "mode": "stdin"}]
+
+    mode  = parsed.get("mode", "stdin")
+    cases = parsed.get("cases", [])
     tests = []
 
-    if mode == "hardcoded" and parsed and "cases" in parsed:
-        # Hardcoded: code output is always the same — run once, show 1 result
+    if mode == "hardcoded":
+        # Run once with empty stdin — output is always the same
         if language in ("Python", "JavaScript"):
-            actual_output = run_single(language, code, "")
-            tests.append({"input": "Hardcoded values (no stdin)", "expected": actual_output, "mode": "hardcoded"})
+            actual = run_single(language, code, "")
+            tests.append({"input": "", "expected": actual, "label": cases[0].get("label", "Hardcoded output") if cases else "Hardcoded output", "mode": "hardcoded"})
         else:
-            # For C/C++/Java: use AI-provided expected, run once in run_code
-            case = parsed["cases"][0]
-            tests.append({"input": "Hardcoded values (no stdin)", "expected": str(case.get("expected","")), "mode": "hardcoded"})
+            label = cases[0].get("label", "Hardcoded output") if cases else "Hardcoded output"
+            expected = cases[0].get("expected", "__RUN__") if cases else "__RUN__"
+            tests.append({"input": "", "expected": expected, "label": label, "mode": "hardcoded"})
     else:
-        # stdin mode
-        inputs = [str(x) if x is not None else "" for x in parsed.get("inputs", [])] if parsed else []
-        if not inputs:
-            inputs = ["", "", "", "", ""]
-        for inp in inputs[:5]:
+        for case in cases[:5]:
+            inp      = str(case.get("input", ""))
+            expected = str(case.get("expected", ""))
+            label    = str(case.get("label", inp))
             if language in ("Python", "JavaScript"):
-                expected = run_single(language, code, inp)
+                # Run actual code to get real expected output (more reliable than AI guess)
+                real_expected = run_single(language, code, inp)
+                expected = real_expected if real_expected else expected
             else:
-                expected = "__RUN__"
-            tests.append({"input": inp, "expected": expected, "mode": "stdin"})
+                expected = expected if expected else "__RUN__"
+            tests.append({"input": inp, "expected": expected, "label": label, "mode": "stdin"})
 
     return tests
 
@@ -405,13 +417,13 @@ def run_code(language: str, code: str, tests: list) -> list:
                     capture_output=True, text=True, timeout=5)
                 actual   = filter_output(proc.stdout)
                 expected = filter_output(str(test.get("expected","")))
-                results.append({"input": test.get("input",""), "expected": expected,
+                results.append({"input": test.get("label", test.get("input","")), "expected": expected,
                     "actual": actual or proc.stderr.strip()[:200],
                     "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
             except subprocess.TimeoutExpired:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
             except Exception as e:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
             finally:
                 if fname:
                     try: os.unlink(fname)
@@ -427,14 +439,14 @@ def run_code(language: str, code: str, tests: list) -> list:
                     capture_output=True, text=True, timeout=5)
                 actual   = proc.stdout.strip()
                 expected = str(test.get("expected","")).strip()
-                results.append({"input": test.get("input",""), "expected": expected,
+                results.append({"input": test.get("label", test.get("input","")), "expected": expected,
                     "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
             except FileNotFoundError:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Node.js not installed.", "passed": False, "mode": test.get("mode","stdin")})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": "Node.js not installed.", "passed": False, "mode": test.get("mode","stdin")})
             except subprocess.TimeoutExpired:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
             except Exception as e:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
             finally:
                 if fname:
                     try: os.unlink(fname)
@@ -460,16 +472,16 @@ def run_code(language: str, code: str, tests: list) -> list:
                         proc = subprocess.run([exe_file], input=stdin_val, capture_output=True, text=True, timeout=5)
                         actual   = proc.stdout.strip()
                         expected = actual if test.get("expected") == "__RUN__" else str(test.get("expected","")).strip()
-                        results.append({"input": test.get("input",""), "expected": expected,
+                        results.append({"input": test.get("label", test.get("input","")), "expected": expected,
                             "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
                     except subprocess.TimeoutExpired:
-                        results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
+                        results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
         except FileNotFoundError:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": f"{compiler} not found. Install GCC/MinGW.", "passed": False, "mode": test.get("mode","stdin")})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": f"{compiler} not found.", "passed": False, "mode": test.get("mode","stdin")})
         except Exception as e:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
         finally:
             for f in [src_file, exe_file]:
                 if f:
@@ -497,16 +509,16 @@ def run_code(language: str, code: str, tests: list) -> list:
                             input=stdin_val, capture_output=True, text=True, timeout=5)
                         actual   = proc.stdout.strip()
                         expected = actual if test.get("expected") == "__RUN__" else str(test.get("expected","")).strip()
-                        results.append({"input": test.get("input",""), "expected": expected,
+                        results.append({"input": test.get("label", test.get("input","")), "expected": expected,
                             "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
                     except subprocess.TimeoutExpired:
-                        results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
+                        results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False, "mode": test.get("mode","stdin")})
         except FileNotFoundError:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Java not found. Install JDK from java.com", "passed": False, "mode": test.get("mode","stdin")})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": "Java not found. Install JDK.", "passed": False, "mode": test.get("mode","stdin")})
         except Exception as e:
             for test in tests:
-                results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
+                results.append({"input": test.get("label", test.get("input","")), "expected": test.get("expected",""), "actual": str(e), "passed": False, "mode": test.get("mode","stdin")})
         finally:
             try: shutil.rmtree(tmp_dir)
             except: pass
