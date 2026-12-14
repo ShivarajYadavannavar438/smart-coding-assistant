@@ -286,28 +286,22 @@ def _clean_output(raw: str) -> str:
 def generate_test_cases(language: str, code: str) -> list:
     """Generate comprehensive test cases covering all possible scenarios"""
     code_snippet = code[:800]
-    prompt = f"""Analyze this {language} code carefully.
-
-Code:
-{code_snippet}
-
-Determine if this code reads input from stdin (input(), scanf, Scanner, readline, etc.) or uses only hardcoded values.
-
-IF stdin is used — generate 5 diverse stdin inputs:
-1. Normal/typical value
-2. Zero or minimum boundary
-3. Negative or invalid boundary  
-4. Large/maximum boundary
-5. Another unique case
-Reply: {{"mode": "stdin", "inputs": ["v1","v2","v3","v4","v5"]}}
-
-IF hardcoded (no stdin) — generate 5 scenario descriptions + their expected output:
-Reply: {{"mode": "hardcoded", "cases": [{"label": "description", "expected": "output"}},...]}}
-
-Rules:
-- stdin inputs: all different, newline-separated if multiple values needed
-- hardcoded expected: exact output the code would print (e.g. "Palindrome number")
-- Reply ONLY valid JSON. No markdown."""
+    stdin_json  = '{"mode": "stdin", "inputs": ["v1","v2","v3","v4","v5"]}'
+    hard_json   = '{"mode": "hardcoded", "cases": [{"label": "description", "expected": "output"},...]}'
+    prompt = (
+        f"Analyze this {language} code carefully.\n\n"
+        f"Code:\n{code_snippet}\n\n"
+        "Determine if this code reads input from stdin (input(), scanf, Scanner, readline, etc.) or uses only hardcoded values.\n\n"
+        f"IF stdin is used - generate 5 diverse stdin inputs:\n"
+        "1. Normal/typical value\n2. Zero or minimum boundary\n3. Negative or invalid boundary\n"
+        f"4. Large/maximum boundary\n5. Another unique case\nReply: " + stdin_json + "\n\n"
+        "IF hardcoded (no stdin) - generate 5 scenario descriptions + their expected output:\n"
+        "Reply: " + hard_json + "\n\n"
+        "Rules:\n"
+        "- stdin inputs: all different, newline-separated if multiple values needed\n"
+        "- hardcoded expected: exact output the code would print (e.g. 'Palindrome number')\n"
+        "- Reply ONLY valid JSON. No markdown."
+    )
 
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
