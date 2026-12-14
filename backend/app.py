@@ -6,11 +6,11 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from openai import OpenAI, AuthenticationError, RateLimitError, APITimeoutError, APIConnectionError
-import os, json, re, subprocess, tempfile, shutil
+import os, json, re, subprocess, tempfile, shutil, time
 import bcrypt
 from dotenv import load_dotenv
 
-load_dotenv()
+import time
 
 app = Flask(__name__)
 CORS(app, origins=["https://shivarajyadavannavar438.github.io", "http://localhost:5500", "http://127.0.0.1:5500", "null"])
@@ -21,7 +21,23 @@ client = OpenAI(
     timeout=30.0,
 )
 
-SUPPORTED_LANGUAGES = {"Python", "C", "C++", "Java", "JavaScript"}
+def groq_call(messages, temperature=0.3, max_tokens=800):
+    """Call Groq API with automatic retry on rate limit"""
+    for attempt in range(3):
+        try:
+            return client.chat.completions.create(
+                model="openai/gpt-oss-120b",
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        except RateLimitError:
+            if attempt < 2:
+                time.sleep(10 * (attempt + 1))  # wait 10s, then 20s
+            else:
+                raise
+
+
 USERS_FILE = os.path.join(os.path.dirname(__file__), "users.json")
 
 
@@ -201,8 +217,7 @@ def analyze():
         return jsonify({"error": "Code is too long. Please limit to 10,000 characters."}), 400
     prompt = build_prompt(language, code, error)
     try:
-        response = client.chat.completions.create(
-            model="openai/gpt-oss-120b",
+        response = groq_call(
             messages=[
                 {"role": "system", "content": "You are a strict programming language validator. When the user's code does not match the selected language, you MUST respond with ONLY the LANGUAGE_MISMATCH line and absolutely nothing else."},
                 {"role": "user", "content": prompt}
@@ -335,8 +350,7 @@ def generate_test_cases(language: str, code: str) -> list:
         "- Reply ONLY valid JSON. No markdown. No explanation."
     )
 
-    response = client.chat.completions.create(
-        model="openai/gpt-oss-120b",
+    response = groq_call(
         messages=[
             {"role": "system", "content": "You are a precise test case generator. Trace code logic exactly. Reply only valid JSON."},
             {"role": "user", "content": prompt}
