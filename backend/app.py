@@ -291,25 +291,23 @@ def generate_test_cases(language: str, code: str) -> list:
 Code:
 {code_snippet}
 
-First, determine if this code reads input from stdin (e.g. input(), scanf, Scanner, readline) or has hardcoded values.
+Determine if this code reads input from stdin (input(), scanf, Scanner, readline, etc.) or uses only hardcoded values.
 
-IF the code reads stdin:
-  Generate 5 comprehensive stdin inputs covering:
-  1. Normal/typical input
-  2. Edge case: zero, empty, or minimum value
-  3. Negative or invalid boundary
-  4. Large or maximum boundary value
-  5. Another unique case specific to this code logic
-  Reply with JSON: {{"mode": "stdin", "inputs": ["val1", "val2", "val3", "val4", "val5"]}}
+IF stdin is used — generate 5 diverse stdin inputs:
+1. Normal/typical value
+2. Zero or minimum boundary
+3. Negative or invalid boundary  
+4. Large/maximum boundary
+5. Another unique case
+Reply: {{"mode": "stdin", "inputs": ["v1","v2","v3","v4","v5"]}}
 
-IF the code has hardcoded values (no stdin):
-  Describe 5 logical test scenarios that verify the code behavior, e.g. what the code checks or computes.
-  Reply with JSON: {{"mode": "hardcoded", "inputs": ["description1", "description2", "description3", "description4", "description5"]}}
+IF hardcoded (no stdin) — generate 5 scenario descriptions + their expected output:
+Reply: {{"mode": "hardcoded", "cases": [{"label": "description", "expected": "output"}},...]}}
 
 Rules:
-- All 5 must be DIFFERENT from each other
-- If stdin reads multiple values, separate with newline (e.g. "3\\n5")
-- Reply with ONLY valid JSON. No markdown. No explanation."""
+- stdin inputs: all different, newline-separated if multiple values needed
+- hardcoded expected: exact output the code would print (e.g. "Palindrome number")
+- Reply ONLY valid JSON. No markdown."""
 
     response = client.chat.completions.create(
         model="openai/gpt-oss-120b",
@@ -318,7 +316,7 @@ Rules:
             {"role": "user", "content": prompt}
         ],
         temperature=0.7,
-        max_tokens=400,
+        max_tokens=500,
     )
     raw = response.choices[0].message.content.strip()
     print(f"[TEST INPUTS RAW]: {raw}")
@@ -332,29 +330,31 @@ Rules:
     ]:
         try:
             result = fn()
-            if isinstance(result, dict) and "inputs" in result:
+            if isinstance(result, dict) and ("inputs" in result or "cases" in result):
                 parsed = result
                 break
         except:
             continue
 
-    mode   = parsed.get("mode", "stdin") if parsed else "stdin"
-    inputs = [str(x) if x is not None else "" for x in parsed.get("inputs", [])] if parsed else []
-
-    if not inputs:
-        inputs = ["", "", "", "", ""]
-
-    # Step 2: Run the corrected code with each input to get REAL expected output
+    mode = parsed.get("mode", "stdin") if parsed else "stdin"
     tests = []
-    for inp in inputs[:5]:
-        if mode == "hardcoded":
-            # No stdin — run once with empty input, use description as label
+
+    if mode == "hardcoded" and parsed and "cases" in parsed:
+        # Hardcoded: run once per case with empty stdin, use AI-provided expected
+        for case in parsed["cases"][:5]:
+            label    = str(case.get("label", "Hardcoded test"))
+            expected = str(case.get("expected", ""))
             if language in ("Python", "JavaScript"):
-                expected = run_single(language, code, "")
+                actual_expected = run_single(language, code, "")
+                tests.append({"input": label, "expected": actual_expected, "mode": "hardcoded"})
             else:
-                expected = "__RUN__"
-            tests.append({"input": inp, "expected": expected, "mode": "hardcoded"})
-        else:
+                tests.append({"input": label, "expected": expected, "mode": "hardcoded"})
+    else:
+        # stdin mode
+        inputs = [str(x) if x is not None else "" for x in parsed.get("inputs", [])] if parsed else []
+        if not inputs:
+            inputs = ["", "", "", "", ""]
+        for inp in inputs[:5]:
             if language in ("Python", "JavaScript"):
                 expected = run_single(language, code, inp)
             else:
@@ -437,9 +437,9 @@ def run_code(language: str, code: str, tests: list) -> list:
             else:
                 for test in tests:
                     try:
-                        proc = subprocess.run([exe_file], input=test.get("input",""), capture_output=True, text=True, timeout=5)
+                        stdin_val = "" if test.get("mode") == "hardcoded" else test.get("input","")
+                        proc = subprocess.run([exe_file], input=stdin_val, capture_output=True, text=True, timeout=5)
                         actual   = proc.stdout.strip()
-                        # If expected is __RUN__, use actual as expected (first run sets baseline)
                         expected = actual if test.get("expected") == "__RUN__" else str(test.get("expected","")).strip()
                         results.append({"input": test.get("input",""), "expected": expected,
                             "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
@@ -473,8 +473,9 @@ def run_code(language: str, code: str, tests: list) -> list:
             else:
                 for test in tests:
                     try:
+                        stdin_val = "" if test.get("mode") == "hardcoded" else test.get("input","")
                         proc = subprocess.run(["java", "-cp", tmp_dir, class_name],
-                            input=test.get("input",""), capture_output=True, text=True, timeout=5)
+                            input=stdin_val, capture_output=True, text=True, timeout=5)
                         actual   = proc.stdout.strip()
                         expected = actual if test.get("expected") == "__RUN__" else str(test.get("expected","")).strip()
                         results.append({"input": test.get("input",""), "expected": expected,
