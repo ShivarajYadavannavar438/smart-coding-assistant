@@ -356,15 +356,14 @@ def generate_test_cases(language: str, code: str) -> list:
     tests = []
 
     if mode == "hardcoded" and parsed and "cases" in parsed:
-        # Hardcoded: run once per case with empty stdin, use AI-provided expected
-        for case in parsed["cases"][:5]:
-            label    = str(case.get("label", "Hardcoded test"))
-            expected = str(case.get("expected", ""))
-            if language in ("Python", "JavaScript"):
-                actual_expected = run_single(language, code, "")
-                tests.append({"input": label, "expected": actual_expected, "mode": "hardcoded"})
-            else:
-                tests.append({"input": label, "expected": expected, "mode": "hardcoded"})
+        # Hardcoded: code output is always the same — run once, show 1 result
+        if language in ("Python", "JavaScript"):
+            actual_output = run_single(language, code, "")
+            tests.append({"input": "Hardcoded values (no stdin)", "expected": actual_output, "mode": "hardcoded"})
+        else:
+            # For C/C++/Java: use AI-provided expected, run once in run_code
+            case = parsed["cases"][0]
+            tests.append({"input": "Hardcoded values (no stdin)", "expected": str(case.get("expected","")), "mode": "hardcoded"})
     else:
         # stdin mode
         inputs = [str(x) if x is not None else "" for x in parsed.get("inputs", [])] if parsed else []

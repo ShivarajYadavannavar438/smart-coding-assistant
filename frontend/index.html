@@ -547,21 +547,31 @@
 
       // Test results table
       if (data.tests && data.tests.length > 0) {
-        testsWrap.innerHTML = `
-          <table class="test-table">
-            <thead><tr><th>#</th><th>Test Case</th><th>Expected</th><th>Actual Output</th><th>Result</th></tr></thead>
-            <tbody>
-              ${data.tests.map((t, i) => `
-                <tr>
-                  <td style="color:var(--muted)">${i+1}</td>
-                  <td>${t.mode === 'hardcoded' ? `<span style="color:var(--accent);font-style:italic">${t.input}</span>` : (t.input || "(none)")}</td>
-                  <td>${t.expected}</td>
-                  <td>${t.actual}</td>
-                  <td>${t.passed ? '<span class="pass-badge">✅ Pass</span>' : '<span class="fail-badge">❌ Fail</span>'}</td>
-                </tr>`).join("")}
-            </tbody>
-          </table>`;
-      } else {
+            const isHardcoded = data.tests.length === 1 && data.tests[0].mode === 'hardcoded';
+            testsWrap.innerHTML = isHardcoded
+              ? `<div style="font-size:0.82rem;color:var(--muted);margin-bottom:10px;">ℹ️ This code uses hardcoded values — no stdin input required. Showing actual output.</div>
+                 <table class="test-table">
+                   <thead><tr><th>Expected Output</th><th>Actual Output</th><th>Result</th></tr></thead>
+                   <tbody><tr>
+                     <td style="font-family:monospace;white-space:pre-wrap">${data.tests[0].expected}</td>
+                     <td style="font-family:monospace;white-space:pre-wrap">${data.tests[0].actual}</td>
+                     <td>${data.tests[0].passed ? '<span class="pass-badge">✅ Pass</span>' : '<span class="fail-badge">❌ Fail</span>'}</td>
+                   </tr></tbody>
+                 </table>`
+              : `<table class="test-table">
+                   <thead><tr><th>#</th><th>Input</th><th>Expected</th><th>Actual Output</th><th>Result</th></tr></thead>
+                   <tbody>
+                     ${data.tests.map((t, i) => `
+                       <tr>
+                         <td style="color:var(--muted)">${i+1}</td>
+                         <td style="font-family:monospace">${t.input || "(none)"}</td>
+                         <td style="font-family:monospace">${t.expected}</td>
+                         <td style="font-family:monospace">${t.actual}</td>
+                         <td>${t.passed ? '<span class="pass-badge">✅ Pass</span>' : '<span class="fail-badge">❌ Fail</span>'}</td>
+                       </tr>`).join("")}
+                   </tbody>
+                 </table>`;
+          } else {
         testsWrap.innerHTML = `<div style="color:var(--muted);font-size:0.85rem;padding:10px 0">${data.message || "No test results available."}</div>`;
       }
 
