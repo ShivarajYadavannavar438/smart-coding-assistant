@@ -235,22 +235,27 @@ def extract_corrected_code(analysis: str) -> str:
     return matches[0].strip() if matches else ""
 
 
+def strip_input_prompts(code: str) -> str:
+    """Replace input('prompt') with input() so prompts don't pollute stdout"""
+    return re.sub(r'input\s*\([^)]*\)', 'input()', code)
+
+
 def run_single(language: str, code: str, stdin: str) -> str:
-    """Run code once and return stdout output, stripping input() prompts"""
+    """Run code once and return stdout output"""
     fname = None
     try:
         if language == "Python":
-            # Strip input() prompts from output by redirecting cleanly
+            clean_code = strip_input_prompts(code)
             with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
-                f.write(code); fname = f.name
+                f.write(clean_code); fname = f.name
             python_cmd = "python3" if shutil.which("python3") else ("python" if shutil.which("python") else "py")
             proc = subprocess.run([python_cmd, fname], input=stdin, capture_output=True, text=True, timeout=5)
-            return _clean_output(proc.stdout)
+            return proc.stdout.strip()
         elif language == "JavaScript":
             with tempfile.NamedTemporaryFile(mode="w", suffix=".js", delete=False, encoding="utf-8") as f:
                 f.write(code); fname = f.name
             proc = subprocess.run(["node", fname], input=stdin, capture_output=True, text=True, timeout=5)
-            return _clean_output(proc.stdout)
+            return proc.stdout.strip()
     except:
         return ""
     finally:
@@ -261,12 +266,21 @@ def run_single(language: str, code: str, stdin: str) -> str:
 
 
 def _clean_output(raw: str) -> str:
-    """Remove input() prompt text — keep only the last meaningful output line(s)"""
+    """Remove input() prompt lines, keep only actual result lines"""
     lines = raw.strip().splitlines()
-    # Filter out lines that look like input prompts (end with : or contain 'enter'/'input')
-    result = [l for l in lines if not re.search(r'(enter|input|provide|type|give).{0,30}:', l, re.IGNORECASE)
-              and not re.match(r'^[A-Za-z ]{0,40}:\s*$', l)]
-    return "\n".join(result).strip() if result else "\n".join(lines).strip()
+    cleaned = []
+    for line in lines:
+        stripped = line.strip()
+        # Skip lines that are purely input prompts (no result value after colon)
+        if re.search(r'(enter|input|provide|type|give|number|value|string)[^:]*:\s*$', stripped, re.IGNORECASE):
+            continue
+        # If line has prompt + result (e.g. "Enter a number: Palindrome number"), extract after last colon
+        match = re.match(r'^.*?(?:enter|input|provide|type|give|number|value|string)[^:]*:\s*(.+)$', stripped, re.IGNORECASE)
+        if match:
+            cleaned.append(match.group(1).strip())
+        else:
+            cleaned.append(stripped)
+    return "\n".join(cleaned).strip()
 
 
 def generate_test_cases(language: str, code: str) -> list:
@@ -365,14 +379,15 @@ def run_code(language: str, code: str, tests: list) -> list:
         for test in tests:
             fname = None
             try:
+                clean_code = strip_input_prompts(code)
                 with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
-                    f.write(code); fname = f.name
+                    f.write(clean_code); fname = f.name
                 proc = subprocess.run([python_cmd, fname], input=test.get("input",""),
                     capture_output=True, text=True, timeout=5)
-                actual   = _clean_output(proc.stdout)
-                expected = _clean_output(str(test.get("expected","")))
+                actual   = proc.stdout.strip()
+                expected = str(test.get("expected","")).strip()
                 results.append({"input": test.get("input",""), "expected": expected,
-                    "actual": actual or _clean_output(proc.stderr.strip()[:200]),
+                    "actual": actual or proc.stderr.strip()[:200],
                     "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
             except subprocess.TimeoutExpired:
                 results.append({"input": test.get("input",""), "expected": test.get("expected",""), "actual": "Timeout (5s)", "passed": False})
@@ -391,8 +406,8 @@ def run_code(language: str, code: str, tests: list) -> list:
                     f.write(code); fname = f.name
                 proc = subprocess.run(["node", fname], input=test.get("input",""),
                     capture_output=True, text=True, timeout=5)
-                actual   = _clean_output(proc.stdout)
-                expected = _clean_output(str(test.get("expected","")))
+                actual   = proc.stdout.strip()
+                expected = str(test.get("expected","")).strip()
                 results.append({"input": test.get("input",""), "expected": expected,
                     "actual": actual or proc.stderr.strip()[:200], "passed": compare(actual, expected), "mode": test.get("mode","stdin")})
             except FileNotFoundError:
